@@ -1,0 +1,110 @@
+WSL × Windows で「Claude Code 完了通知」を実装する超やさしい手順書
+Windows 10/11 & WSL（Ubuntu 系）想定。
+「コピペで動く」を最優先に書いています。
+
+1. ゴールを確認しよう
+Claude Code を WSL で実行
+
+終了（CLAUDE.md 生成など）を検知
+
+Windows のトースト通知で「終わったよ！」とポップアップ
+
+2. 事前準備
+必須	内容
+✅	WSL（Ubuntu 系）が動くこと
+✅	Windows 側で PowerShell が使えること（標準で入ってます）
+⏩	管理者権限は不要 – すべてユーザー領域で完結
+
+3. Windows に通知エンジン BurntToast を入れる
+powershell
+コピーする
+編集する
+# PowerShell を開いて（Win+X → 「PowerShell」）
+Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force
+Install-Module -Name BurntToast -Force -Scope CurrentUser
+√ 途中で「NuGet を入れていい？」と聞かれたら Y で進めるだけ。
+
+確認テスト👇
+
+powershell
+コピーする
+編集する
+Import-Module BurntToast
+New-BurntToastNotification -Text "通知テスト", "ここまで OK!"
+→ 右下にポップアップが出れば成功。
+
+4. WSL から一撃通知コマンドを作る
+4-1. スクリプトを置く場所を用意
+bash
+コピーする
+編集する
+mkdir -p ~/bin          # なければ作成
+4-2. ファイルを作成
+bash
+コピーする
+編集する
+nano ~/bin/windows-notify
+貼り付け▼
+
+bash
+コピーする
+編集する
+#!/bin/bash
+TITLE="通知"
+MESSAGE=""
+
+# 引数パース  -t "タイトル" -m "本文"
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    -t|--title)   TITLE="$2"; shift 2;;
+    -m|--message) MESSAGE="$2"; shift 2;;
+    *)            [[ -z $MESSAGE ]] && MESSAGE="$1"; shift;;
+  esac
+done
+
+# PowerShell 経由でトースト通知
+/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe \
+  "Import-Module BurntToast; New-BurntToastNotification -Text '$TITLE', '$MESSAGE'"
+保存 → Ctrl + O → Enter、終了 → Ctrl + X
+
+4-3. 実行権限
+bash
+コピーする
+編集する
+chmod +x ~/bin/windows-notify
+4-4. PATH に追加（初回のみ）
+bash
+コピーする
+編集する
+echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+4-5. テスト
+bash
+コピーする
+編集する
+windows-notify -t "通知テスト" -m "Claude Code 完了！"
+ポップアップが出れば、準備完了 🎉
+
+5. Claude Code とつなぐ – 代表的な 2 パターン
+方式	使い所	サンプル
+ログ監視	Claude を CLI で回す場合	```bash\ntail -f claude.log
+ファイル生成監視	CLAUDE.md が出来たら通知	```bash\nsudo apt install inotify-tools\ninotifywait -m . -e create --format '%f'
+
+ログ名やパスはあなたの環境に合わせて変更してください。
+
+6. つまずきポイント Q&A
+症状	原因 & 対処
+windows-notify: command not found	~/bin が PATH に入ってない → .bashrc の行を再読み込み or WSL 再起動
+通知は出るが 履歴に残らない	BurntToast はデフォルトで「一時通知」扱い。履歴が必要なら Slack 連携など別チャネルに残す方が簡単
+ポップアップが見えない	Windows の「集中モード」をオフ / 通知センター（右下 🛎）で履歴チェック
+
+7. おわりに
+これで 「WSLで動くツール → Windowsポップアップ」 の配管が完成しました。
+あとは好きなコマンドやスクリプトに
+
+bash
+コピーする
+編集する
+windows-notify -t "◯◯ 完了" -m "次のステップへ！"
+を差し込むだけで、あらゆるバッチが“しゃべる”ようになります。
+ぜひ Claude Code 以外のビルド・テスト・バックアップなどにも活用してみてください。
